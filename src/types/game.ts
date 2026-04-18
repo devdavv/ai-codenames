@@ -37,6 +37,14 @@ export interface ContextSlide {
   duration?: number;
 }
 
+export interface CinematicState {
+  showTurnSplash: boolean;
+  splashText: string;
+  showTeamTurnSplash: boolean;
+  showDramaticClue: boolean;
+  guessAnnouncement: { word: string; result: 'pending' | 'correct' | 'wrong' | 'assassin' } | null;
+}
+
 export interface ChatMessage {
   id: string;
   playerId: string;
@@ -93,4 +101,9 @@ export interface GameState {
   playbackSpeed: number;
   currentPlaybackIndex: number;
   originalReplayBoard: Card[];
+  cinematicState: CinematicState;
+  screenshotMode: boolean;
+  screenshotFrameIndex: number;
+  screenshotFrameCount: number;
+  screenshotFrameLabel: string;
 }

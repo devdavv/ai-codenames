@@ -11,6 +11,8 @@ import { useGameStore } from './store/gameStore';
 import { runGame, stopGame } from './engine/orchestrator';
 import { runReplay, stopReplay } from './engine/replayOrchestrator';
 import { runPromo, stopPromo } from './engine/promoOrchestrator';
+import { enterScreenshotMode, exitScreenshotMode, nextFrame, prevFrame } from './engine/screenshotOrchestrator';
+import ScreenshotControls from './components/Controls/ScreenshotControls';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect } from 'react';
 
@@ -29,13 +31,16 @@ export default function App() {
   const isVideoMode = useGameStore(s => s.isVideoMode);
   const isFooterHidden = useGameStore(s => s.isFooterHidden);
   const toggleFooterHidden = useGameStore(s => s.toggleFooterHidden);
+  const screenshotMode = useGameStore(s => s.screenshotMode);
   const [isChatOpen, setIsChatOpen] = useState(!isVideoMode);
 
-  // Auto-start promo mode from URL param
+  // Auto-start promo or screenshot mode from URL param
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('promo') === 'true') {
       setTimeout(runPromo, 500);
+    } else if (params.get('screenshot') === 'true') {
+      setTimeout(enterScreenshotMode, 500);
     }
   }, []);
 
@@ -59,14 +64,38 @@ export default function App() {
         }
       } else if (e.key === 'p') {
         const state = useGameStore.getState();
-        if (!state.isRunning) {
+        if (!state.isRunning && !state.screenshotMode) {
           runPromo();
         }
+      } else if (e.key === 's') {
+        const state = useGameStore.getState();
+        if (state.screenshotMode) {
+          exitScreenshotMode();
+        } else if (!state.isRunning) {
+          enterScreenshotMode();
+        }
+      } else if (e.key === 'ArrowRight') {
+        const state = useGameStore.getState();
+        if (state.screenshotMode) {
+          e.preventDefault();
+          nextFrame();
+        }
+      } else if (e.key === 'ArrowLeft') {
+        const state = useGameStore.getState();
+        if (state.screenshotMode) {
+          e.preventDefault();
+          prevFrame();
+        }
       } else if (e.code === 'Escape' || e.key === 'q') {
-        stopPromo();
-        stopGame();
-        stopReplay();
-        setTimeout(() => useGameStore.getState().newGame(), 100);
+        const state = useGameStore.getState();
+        if (state.screenshotMode) {
+          exitScreenshotMode();
+        } else {
+          stopPromo();
+          stopGame();
+          stopReplay();
+          setTimeout(() => useGameStore.getState().newGame(), 100);
+        }
       } else if (e.key === 'f') {
         toggleFooterHidden();
       }
@@ -117,6 +146,7 @@ export default function App() {
   return (
     <div className={`h-screen table-bg text-[#3A3428] flex flex-col overflow-hidden relative ${phaseStateClass}`} style={{ fontFamily: "'Nunito', sans-serif" }}>
       <CinematicOverlay />
+      {screenshotMode && <ScreenshotControls />}
       {/* Ambient Full-screen Overlay */}
       <div className={`absolute inset-0 pointer-events-none transition-colors duration-1000 z-0 ${ambientBgClass}`} />
 

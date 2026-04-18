@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { GameState, ChatMessage, Clue, Team, GamePhase } from '../types/game';
+import type { GameState, ChatMessage, Clue, Team, GamePhase, CinematicState } from '../types/game';
 import { PLAYERS } from '../config/models';
 import { generateBoard } from '../engine/boardGenerator';
 
@@ -37,6 +37,11 @@ interface GameActions {
   toggleFooterHidden: () => void;
   setPromoMode: (v: boolean) => void;
   setActiveContextSlide: (slide: import('../types/game').ContextSlide | null) => void;
+  setCinematicState: (partial: Partial<CinematicState>) => void;
+  setScreenshotMode: (v: boolean) => void;
+  setScreenshotFrameIndex: (index: number) => void;
+  setScreenshotFrameCount: (count: number) => void;
+  setScreenshotFrameLabel: (label: string) => void;
 }
 
 type GameStore = GameState & GameActions;
@@ -75,6 +80,17 @@ function createInitialState(): GameState {
     playbackSpeed: 1,
     currentPlaybackIndex: 0,
     originalReplayBoard: [],
+    cinematicState: {
+      showTurnSplash: false,
+      splashText: '',
+      showTeamTurnSplash: false,
+      showDramaticClue: false,
+      guessAnnouncement: null,
+    },
+    screenshotMode: false,
+    screenshotFrameIndex: 0,
+    screenshotFrameCount: 0,
+    screenshotFrameLabel: '',
   };
 }
 
@@ -221,6 +237,18 @@ export const useGameStore = create<GameStore>((set, get) => ({
       messages: [],
     });
   },
+
+  setCinematicState: (partial) => set(state => ({
+    cinematicState: { ...state.cinematicState, ...partial }
+  })),
+
+  setScreenshotMode: (v) => set({ screenshotMode: v }),
+
+  setScreenshotFrameIndex: (index) => set({ screenshotFrameIndex: index }),
+
+  setScreenshotFrameCount: (count) => set({ screenshotFrameCount: count }),
+
+  setScreenshotFrameLabel: (label) => set({ screenshotFrameLabel: label }),
 
   goToPlaybackIndex: (index) => {
     const state = get();

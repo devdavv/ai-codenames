@@ -1,6 +1,6 @@
 import { useGameStore } from '../../store/gameStore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import ProviderLogo from '../Players/ProviderLogo';
 import { AVAILABLE_MODELS } from '../../config/models';
 
@@ -14,91 +14,83 @@ export default function CinematicOverlay() {
     const messages = useGameStore(s => s.messages);
     const activeContextSlide = useGameStore(s => s.activeContextSlide);
 
-    const [showTurnSplash, setShowTurnSplash] = useState(false);
-    const [splashText, setSplashText] = useState('');
-    const [showTeamTurnSplash, setShowTeamTurnSplash] = useState(false);
+    // Cinematic state from store (allows screenshot mode to control directly)
+    const cinematicState = useGameStore(s => s.cinematicState);
+    const screenshotMode = useGameStore(s => s.screenshotMode);
+    const setCinematicState = useGameStore(s => s.setCinematicState);
+    const { showTurnSplash, splashText, showTeamTurnSplash, showDramaticClue, guessAnnouncement } = cinematicState;
 
-    // Dramatic Clue State
-    const [showDramaticClue, setShowDramaticClue] = useState(false);
-
-    // Guess Announcement State
-    const [guessAnnouncement, setGuessAnnouncement] = useState<{ word: string; result: 'pending' | 'correct' | 'wrong' } | null>(null);
     const lastGuessCountRef = useRef(0);
 
     // Monitor Phase changes for Turn Splashes
     useEffect(() => {
-        if (!isVideoMode) return;
+        if (!isVideoMode || screenshotMode) return;
 
         if (phase === 'spymaster_thinking') {
-            // Show "BLUE/RED TEAM TURN" first, then "BLUE/RED SPYMASTER"
-            setShowTeamTurnSplash(true);
+            setCinematicState({ showTeamTurnSplash: true });
             const t1 = setTimeout(() => {
-                setShowTeamTurnSplash(false);
+                setCinematicState({ showTeamTurnSplash: false });
             }, 2000);
             const t2 = setTimeout(() => {
-                setSplashText(`${currentTeam.toUpperCase()} SPYMASTER`);
-                setShowTurnSplash(true);
+                setCinematicState({ splashText: `${currentTeam.toUpperCase()} SPYMASTER`, showTurnSplash: true });
             }, 2200);
-            const t3 = setTimeout(() => setShowTurnSplash(false), 4200);
+            const t3 = setTimeout(() => setCinematicState({ showTurnSplash: false }), 4200);
             return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
         } else if (phase === 'team_conversation') {
-            setSplashText(`${currentTeam.toUpperCase()} OPERATIVES`);
-            setShowTurnSplash(true);
-            const t = setTimeout(() => setShowTurnSplash(false), 2000);
+            setCinematicState({ splashText: `${currentTeam.toUpperCase()} OPERATIVES`, showTurnSplash: true });
+            const t = setTimeout(() => setCinematicState({ showTurnSplash: false }), 2000);
             return () => clearTimeout(t);
         } else {
-            setShowTurnSplash(false);
-            setShowTeamTurnSplash(false);
+            setCinematicState({ showTurnSplash: false, showTeamTurnSplash: false });
         }
-    }, [phase, currentTeam, isVideoMode]);
+    }, [phase, currentTeam, isVideoMode, screenshotMode]);
 
     // Monitor Clue changes for Dramatic Clue Reveal
     useEffect(() => {
-        if (!isVideoMode || !currentClue) return;
+        if (!isVideoMode || !currentClue || screenshotMode) return;
 
-        // Only show the dramatic clue when it's first revealed
         if (phase === 'clue_reveal') {
-            setShowDramaticClue(true);
-            const t = setTimeout(() => setShowDramaticClue(false), 3000);
+            setCinematicState({ showDramaticClue: true });
+            const t = setTimeout(() => setCinematicState({ showDramaticClue: false }), 3000);
             return () => clearTimeout(t);
         } else {
-            setShowDramaticClue(false);
+            setCinematicState({ showDramaticClue: false });
         }
-    }, [currentClue, phase, isVideoMode]);
+    }, [currentClue, phase, isVideoMode, screenshotMode]);
 
     // Detect new guess messages → trigger announcement popup
     useEffect(() => {
-        if (!isVideoMode) return;
+        if (!isVideoMode || screenshotMode) return;
         const guessMessages = messages.filter(m => m.type === 'guess');
         if (guessMessages.length > lastGuessCountRef.current) {
             const latestGuess = guessMessages[guessMessages.length - 1];
-            // Extract the word from "I'll guess WORD."
             const match = latestGuess.content.match(/guess\s+(\w+)/i);
             const word = match ? match[1] : latestGuess.content;
-            setGuessAnnouncement({ word, result: 'pending' });
+            setCinematicState({ guessAnnouncement: { word, result: 'pending' } });
             lastGuessCountRef.current = guessMessages.length;
         }
-    }, [messages, isVideoMode]);
+    }, [messages, isVideoMode, screenshotMode]);
 
     // Detect guess result → flash correct/wrong, then dismiss quickly
     useEffect(() => {
-        if (!isVideoMode || !guessAnnouncement || guessAnnouncement.result !== 'pending') return;
+        if (!isVideoMode || !guessAnnouncement || guessAnnouncement.result !== 'pending' || screenshotMode) return;
         const resultMessages = messages.filter(m => m.type === 'guess_result');
         const latestResult = resultMessages.length > 0 ? resultMessages[resultMessages.length - 1] : null;
         if (latestResult && latestResult.content.includes(guessAnnouncement.word)) {
             const isCorrect = latestResult.content.includes(currentTeam);
-            setGuessAnnouncement(prev => prev ? { ...prev, result: isCorrect ? 'correct' : 'wrong' } : null);
-            const t = setTimeout(() => setGuessAnnouncement(null), 300);
+            setCinematicState({ guessAnnouncement: { ...guessAnnouncement, result: isCorrect ? 'correct' : 'wrong' } });
+            const t = setTimeout(() => setCinematicState({ guessAnnouncement: null }), 300);
             return () => clearTimeout(t);
         }
-    }, [messages, isVideoMode, guessAnnouncement, currentTeam]);
+    }, [messages, isVideoMode, guessAnnouncement, currentTeam, screenshotMode]);
 
     // Clear guess announcement when phase changes away from guessing
     useEffect(() => {
+        if (screenshotMode) return;
         if (phase !== 'guessing') {
-            setGuessAnnouncement(null);
+            setCinematicState({ guessAnnouncement: null });
         }
-    }, [phase]);
+    }, [phase, screenshotMode]);
 
     // Derived Spymaster State
     const activeSpymaster = phase === 'spymaster_thinking' ? players.find(p => p.id === activePlayerId && p.role === 'spymaster') : null;
@@ -575,7 +567,7 @@ export default function CinematicOverlay() {
                                 animate={{ opacity: 0.8, y: 0 }}
                                 className="text-white/80 text-lg tracking-[0.4em] uppercase font-bold mb-3 drop-shadow-lg"
                             >
-                                {guessAnnouncement.result === 'pending' ? 'GUESSING...' : guessAnnouncement.result === 'correct' ? 'CORRECT!' : 'MISS!'}
+                                {guessAnnouncement.result === 'pending' ? 'GUESSING...' : guessAnnouncement.result === 'correct' ? 'CORRECT!' : guessAnnouncement.result === 'assassin' ? 'ASSASSIN!' : 'MISS!'}
                             </motion.p>
 
                             {/* The guess word card */}
@@ -592,14 +584,18 @@ export default function CinematicOverlay() {
                                     ? 'border-white/25 bg-black/50'
                                     : guessAnnouncement.result === 'correct'
                                         ? 'border-green-400/50 bg-green-500/15 shadow-[0_0_40px_rgba(34,197,94,0.3)]'
-                                        : 'border-amber-400/50 bg-amber-500/15 shadow-[0_0_40px_rgba(245,158,11,0.3)]'
+                                        : guessAnnouncement.result === 'assassin'
+                                            ? 'border-red-600/60 bg-red-900/30 shadow-[0_0_60px_rgba(220,38,38,0.5)]'
+                                            : 'border-amber-400/50 bg-amber-500/15 shadow-[0_0_40px_rgba(245,158,11,0.3)]'
                                     }`}
                             >
                                 <h2 className={`text-6xl md:text-7xl font-black font-display uppercase tracking-widest drop-shadow-lg ${guessAnnouncement.result === 'pending'
                                     ? 'text-white'
                                     : guessAnnouncement.result === 'correct'
                                         ? 'text-green-300'
-                                        : 'text-amber-300'
+                                        : guessAnnouncement.result === 'assassin'
+                                            ? 'text-red-400'
+                                            : 'text-amber-300'
                                     }`}>
                                     {guessAnnouncement.word}
                                 </h2>
